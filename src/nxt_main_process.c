@@ -2779,6 +2779,17 @@ nxt_main_start_exit(nxt_task_t *task)
 
 
 /*
+ * True when the SIGCHLD handler must end the exit of main: the registry
+ * holds a process other than main, or a store child runs.
+ */
+nxt_bool_t
+nxt_main_process_exit_waits(nxt_runtime_t *rt)
+{
+    return (rt->nprocesses > 1 || nxt_main_store.pid != 0);
+}
+
+
+/*
  * At exit, main waits for the store child and then for the pending store.
  * When a conf.json store is pending and a conf.json store child runs, that
  * child stores a configuration that is no longer the last one, so main

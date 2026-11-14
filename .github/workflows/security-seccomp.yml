@@ -35,6 +35,9 @@ on:
       # canary reports back.
       - 'src/nxt_main_process.*'
       - 'src/nxt_application.*'
+      # The control socket of the read-only cells.
+      - 'src/nxt_controller.*'
+      - 'src/nxt_listen_socket.*'
       - '.github/workflows/security-seccomp.yml'
   pull_request:
     paths:
@@ -57,6 +60,9 @@ on:
       # canary reports back.
       - 'src/nxt_main_process.*'
       - 'src/nxt_application.*'
+      # The control socket of the read-only cells.
+      - 'src/nxt_controller.*'
+      - 'src/nxt_listen_socket.*'
       - '.github/workflows/security-seccomp.yml'
   workflow_dispatch:
 

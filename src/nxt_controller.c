@@ -815,7 +815,23 @@ nxt_runtime_controller_socket(nxt_task_t *task, nxt_runtime_t *rt)
     if (ls->sockaddr->u.sockaddr.sa_family == AF_UNIX) {
         const char *path = ls->sockaddr->u.sockaddr_un.sun_path;
 
-        nxt_fs_mkdir_p_dirname((const u_char *) path, 0755);
+        /*
+         * An abstract socket has no file and no permissions.  The peer
+         * credential check is its only access control.
+         */
+
+        if (path[0] != '\0') {
+            nxt_fs_mkdir_p_dirname((const u_char *) path, 0755);
+        }
+
+#if !(NXT_HAVE_UCRED)
+        if (path[0] == '\0') {
+            nxt_alert(task, "an abstract control socket needs peer "
+                      "credentials: use a socket file");
+
+            return NXT_ERROR;
+        }
+#endif
 
         /*
          * Resolve --control-user / --control-group once.  The same ids
@@ -845,7 +861,8 @@ nxt_runtime_controller_socket(nxt_task_t *task, nxt_runtime_t *rt)
  * UID, or is one of the principals the control socket was delegated to with
  * --control-user / --control-group.  The socket's file permissions are
  * still enforced by the kernel on connect(), so this never grants more
- * than those permissions already do.
+ * than those permissions already do.  An abstract socket has no
+ * permissions: this check is its only access control.
  */
 
 nxt_bool_t
@@ -978,7 +995,8 @@ nxt_controller_check_peer_cred(nxt_task_t *task, nxt_conn_t *c)
 
         if (!allowed) {
             nxt_alert(task, "controller: rejecting connection from uid %d "
-                      "(unitd uid %d); set socket permissions accordingly",
+                      "(unitd uid %d); use --control-user or "
+                      "--control-group to accept it",
                       (int) cred.uid, (int) nxt_euid);
             return NXT_ERROR;
         }

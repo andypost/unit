@@ -2,7 +2,40 @@
 
 WebAssembly is the most strategically interesting capability in Unit's tree. It's the one feature where FreeUnit can lead rather than catch up — most app servers still treat WASM as a curiosity; Unit already ships two WASM backends, one of them on the WASI 0.2 component model. The runtime ecosystem (Wasmtime, Wasmer, WasmEdge) is moving fast, WASI Preview 3 is coming, and the language-target list keeps growing (PHP-wasm, CPython-WASI, ruby.wasm, Go, Rust, C#, Swift). This doc captures the current state and argues for an aggressive roadmap.
 
+## Status as of 2026-12-15
+
+Checked against `freeunitorg/freeunit` master `944a356` (2026-12-13), `CHANGES`
+and `EOL.md`; PR numbers as of 2026-12-15.
+
+**Shipped:**
+- **W1 — done.** wasmtime 35 → 36.0.12 (1.36.0, #87); component module 36 → 47.0.2
+  (1.36.1); **both modules on the wasmtime 48 LTS line in 1.37.0** (core SAPI from
+  43.0.1, component from 47.0.2, to 48.0.5). Security bumps since: 48.0.7 (1.37.1),
+  48.0.8 (1.37.2), 48.0.10 (1.37.3; RUSTSEC-2026-0587 / GHSA-f2pq-268w-886c, a WASI
+  filesystem escape on Windows hosts only). The contrib C API pin and the Rust lock
+  are both 48.0.10; `EOL.md` gives Wasmtime 48 LTS upstream support to 2028-08-20.
+- **1.36.1** — the component module **no longer supports guest-initiated outbound
+  HTTP**; that removed the TLS stack (rustls etc.) from its dependency graph.
+- **1.37.1** — the core `wasm` module's `libwasmtime.so` is built without the
+  component-model C API (32.4 MB smaller); the module only loads core modules.
+- **1.37.2** — the component module builds Wasmtime with `parallel-compilation`.
+- 2026-10-26 — tests for the wasm request-end and empty-`access` fixes; the
+  negative read-count TODO in `lib.rs` is fixed (see [unit-todos.md](unit-todos.md)).
+
+**In flight (not on `master`):**
+- **WASI 0.3 prototype — PR #937** (W10).
+- **Outbound HTTP(S) for wasm components — PR #1049**, using rustls. This reverses
+  the 1.36.1 removal on purpose, now with an explicit TLS choice (W15-adjacent:
+  components calling out, not Unit acting as their HTTP client pool).
+
+**Still open:** W2 async body streaming and W3 trailers (the `lib.rs` TODOs are
+still there), W4–W9, W11–W14. None of the wasm items is in the 1.37.4 / 1.38 / 1.39
+release plan; #937 and #1049 have no milestone in that plan (unverified).
+
 ## Current state
+
+_The text below describes the tree as of spring 2026; versions and line numbers
+are historical — see the status section above._
 
 Unit ships **two** independent WASM backends, with different philosophies:
 
@@ -70,7 +103,7 @@ All in `src/wasm-wasi-component/src/lib.rs`:
 
 ### Near term (1–3 months)
 
-**W1. Reconcile wasmtime versions across the tree. _(now security-driven, in progress 2026-07)_**
+**W1. Reconcile wasmtime versions across the tree.** — ✅ **DONE in 1.37.0** (both modules on wasmtime 48 LTS; 48.0.10 since 1.37.3)
 - **Immediate (security):** bump `src/wasm-wasi-component/Cargo.toml` wasmtime / wasmtime-wasi / wasmtime-wasi-http 35 → **≥ 36.0.10** to clear the 2 CRITICAL + HIGH Dependabot CVEs (also `rustls-webpki` ≥ 0.103.13). Work in progress on branch `fix/wasmtime-36-security-bump`.
 - **Then:** reconcile toward the packaged C library (43.0.1) so the Rust crate and `libwasmtime.so` don't skew.
 - Test across the supported OS matrix; cranelift ABI changes between majors occasionally.
@@ -88,7 +121,7 @@ All in `src/wasm-wasi-component/src/lib.rs`:
 - **Effort:** ~1 week.
 
 **W4. CI matrix for WASM.**
-- Add a `{wasmtime 35, wasmtime 43, wasmtime head} × {core SAPI, component backend} × {linux/amd64, linux/arm64}` matrix.
+- Add a `{wasmtime 35, wasmtime 43, wasmtime head} × {core SAPI, component backend} × {linux/amd64, linux/arm64}` matrix. _(2026-12-15: both backends are on one pin, 48 LTS; a matrix would now be `{48 LTS, head}`.)_
 - Run the WASI component-conformance test suite (Bytecode Alliance has one).
 - **Effort:** ~1 week.
 
@@ -127,7 +160,7 @@ All in `src/wasm-wasi-component/src/lib.rs`:
 
 ### Long term (6–12 months)
 
-**W10. WASI Preview 3 adoption (async-native).**
+**W10. WASI Preview 3 adoption (async-native).** — _2026-12-15: prototype in PR #937 (not merged)._
 - Preview 3 makes async a first-class part of the ABI. Eliminates W2's friction: streaming body flows naturally.
 - Track Bytecode Alliance timeline; land support behind a feature flag when Wasmtime ships stable P3.
 - **Effort:** ~6 weeks once upstream stabilizes.
@@ -156,7 +189,7 @@ All in `src/wasm-wasi-component/src/lib.rs`:
 - Makes deployment look like `kubectl apply` for wasm: declarative, versioned, pull-by-digest.
 - **Effort:** ~4 weeks.
 
-**W15. wasi-http server mode (vs current client-handler mode).**
+**W15. wasi-http server mode (vs current client-handler mode).** — _2026-12-15: guest outbound HTTP was removed in 1.36.1; PR #1049 re-adds outbound HTTP(S) with rustls (not merged)._
 - Expose Unit itself as a wasi-http host that components can `wasi:http/outgoing-handler` against — lets components make outbound HTTP through Unit's own connection pool / TLS stack / observability.
 - **Effort:** ~3 weeks.
 
@@ -166,7 +199,7 @@ All in `src/wasm-wasi-component/src/lib.rs`:
 
 | # | Item | Effort | Ship window |
 |---|------|--------|-------------|
-| W1 | Reconcile wasmtime versions (35→43) | 3d–1w | Near |
+| W1 | Reconcile wasmtime versions (35→43) | 3d–1w | ✅ Done 1.37.0 (→ 48 LTS) |
 | W2 | Async body streaming (with D3) | 3–4w | Near |
 | W3 | HTTP trailers | 1w | Near |
 | W4 | CI matrix + component conformance | 1w | Near |
@@ -175,12 +208,12 @@ All in `src/wasm-wasi-component/src/lib.rs`:
 | W7 | wasi-keyvalue / wasi-sqlite | 2w | Mid |
 | W8 | WASM scheduler tasks | trivial after cron | Mid |
 | W9 | Deprecate/consolidate core SAPI | 1–3w | Mid |
-| W10 | WASI Preview 3 | 6w (upstream-gated) | Long |
+| W10 | WASI Preview 3 | 6w (upstream-gated) | Long — prototype PR #937 |
 | W11 | Component composition | 6w | Long |
 | W12 | PHP-wasm / CPython-WASI / ruby.wasm presets | 4w each | Long |
 | W13 | Signed components + attestation | 3w | Long |
 | W14 | OCI component distribution | 4w | Long |
-| W15 | wasi-http server mode | 3w | Long |
+| W15 | wasi-http server mode | 3w | Long — outbound PR #1049 |
 
 **Headline bets:** W2+W8 (async streaming + wasm scheduler) unblock near-term workload coverage; W11+W12 (component composition + language presets) are the positioning bets that make FreeUnit the obvious host for the next decade of polyglot workloads.
 
@@ -208,3 +241,19 @@ The native SAPIs remain the **fast path for trusted code on one language per app
 - `unit-roadmap.md` X2 (unified status API) should absorb wasm stats (components loaded, instantiation count, avg duration, linear memory high-water) into the `runtime` subtree.
 - `unit-roadmap.md` G5 (package distribution) naturally extends to W14 (OCI component distribution).
 - `unit-todos.md` pattern F is exactly W2 — same fix, same PR.
+
+---
+
+## Dropped / superseded
+
+_Moved here on 2026-12-15 instead of being deleted._
+
+- **W1 plan "35 → ≥ 36.0.10, then reconcile toward 43.0.1"** and the branch
+  `fix/wasmtime-36-security-bump` — superseded by the jump to wasmtime 48 LTS in
+  1.37.0 for both modules.
+- **"wasmtime 35.0.0 (+ component-model + cranelift)" and "Version skew between the
+  Rust crate and the packaged C library"** in _Current state_ — no longer true; one
+  pin (48.0.10).
+- **W4 matrix over wasmtime 35 / 43** — those lines are out of support; see the note
+  in W4.
+

@@ -1,8 +1,22 @@
 # TODO
 
+> **Status as of 2026-12-15** (checked against `freeunitorg/freeunit` master
+> `944a356`, 2026-12-13):
+> - **PHP TrueAsync** — all six items are moot: the TrueAsync code path, the
+>   `entrypoint` key and `test/test_php_trueasync.py` were **removed in 1.37.0**
+>   (the `zend_async_event_t` API did not ship in PHP 8.5). Kept below as history;
+>   see _Dropped / superseded_.
+> - **OpenSSL 3.6** — superseded: 3.6 reached EOL on 2026-11-01 and CI now builds
+>   **OpenSSL 3.5.9** (LTS to 2030-04) as the tested ceiling, plus 4.0 on Fedora 45.
+>   The current TLS plan is in `roadmap/unit-roadmap.md` (1.38: minimum OpenSSL 3.5,
+>   TLS 1.3 #1020–#1022; 1.39: TLS module with `tls-openssl3`/`tls-openssl4` builds).
+> - **PHP 8.5** — `disable_classes` is compiled only for PHP < 8.5 and its tests
+>   are skipped on 8.5+ (partly done); the rootfs SIGSEGV skip is no longer in
+>   `test/test_php_isolation.py` (fix unverified).
+
 ---
 
-## PHP TrueAsync mode (branch: php-graceful-shutdown)
+## PHP TrueAsync mode (branch: php-graceful-shutdown) — DROPPED (removed in 1.37.0)
 
 Items below must be resolved before the branch can be merged and before
 `test/test_php_trueasync.py` can run in CI.
@@ -126,21 +140,24 @@ names.  Once item 2 is resolved:
 
 ---
 
-## OpenSSL 3.6 — test openssl-3.x branch
+## OpenSSL 3.6 — test openssl-3.x branch — SUPERSEDED (3.6 EOL 2026-11-01)
 
 Before the OpenSSL 3.6 migration can be considered fully validated:
 
-- [ ] Verify that the `openssl-3.x` branch (if it exists upstream or as a
+- [ ] _(unverified)_ Verify that the `openssl-3.x` branch (if it exists upstream or as a
       fork reference) still applies cleanly on top of `master` with the new
       `OBJ_sn2nid` / `OpenSSL_version_num` replacements.
-- [ ] Run the full CI matrix (`ci.yml`) and confirm the new "Build OpenSSL 3.6"
-      step succeeds on both `amd64` and `arm64` runners.
-- [ ] Confirm `clang-ast` workflow passes end-to-end on `debian:testing`
+- [x] ~~Run the full CI matrix (`ci.yml`) and confirm the new "Build OpenSSL 3.6"
+      step succeeds on both `amd64` and `arm64` runners.~~ Superseded: `build-test.yml`
+      builds OpenSSL 3.5.9 into `/opt/openssl-3.5` instead (`EOL.md`).
+- [ ] _(unverified)_ Confirm `clang-ast` workflow passes end-to-end on `debian:testing`
       (was broken by `EVP_PKEY_asn1_find_str` / `SSLeay` deprecations).
-- [ ] Smoke-test TLS in a Docker image built from `Dockerfile.minimal`
+- [ ] _(unverified)_ Smoke-test TLS in a Docker image built from `Dockerfile.minimal`
       (now `debian:trixie-slim`) — load a certificate via the REST API and
       make an HTTPS request.
-- [ ] Investigate `eclipse-temurin:11-jdk-noble` (Ubuntu 24.04, OpenSSL 3.3)
+- [x] ~~Investigate `eclipse-temurin:11-jdk-noble`~~ Superseded: Java images are
+      based on Ubuntu 26.04 since 1.37.0 and Java 11 is not in `pkg/eol.json`
+      (17, 21, 25, 26, 27). Original text: investigate `eclipse-temurin:11-jdk-noble` (Ubuntu 24.04, OpenSSL 3.3)
       as the one remaining image that does NOT reach OpenSSL 3.6; decide
       whether to build OpenSSL 3.6 from source in that Dockerfile or accept
       the gap until eclipse-temurin gains a Debian trixie variant.
@@ -150,7 +167,11 @@ Before the OpenSSL 3.6 migration can be considered fully validated:
 
 ## PHP 8.5 Compatibility
 
-### `disable_classes` removed (PHP 8.5)
+### `disable_classes` removed (PHP 8.5) — partly done
+
+_2026-12-15: `src/nxt_php_sapi.c` handles `disable_classes` only under
+`PHP_VERSION_ID < 80500`; on 8.5+ the key is accepted and ignored. Still open:
+return a config error or document the removal._
 
 PHP 8.5 removed the `disable_classes` INI directive (deprecated since 8.4).
 Unit passes it via `php_admin_value` in `nxt_php_sapi.c` — PHP 8.5 ignores it silently,
@@ -165,7 +186,11 @@ causing `test_php_application_disable_classes` and `test_php_application_disable
 
 ---
 
-### `rootfs` isolation SIGSEGV (PHP 8.5)
+### `rootfs` isolation SIGSEGV (PHP 8.5) — (unverified) possibly fixed
+
+_2026-12-15: the PHP 8.5 skip is not in `test/test_php_isolation.py` on `master`;
+which change fixed it (rootfs fixes in 1.37.0, the per-child PHP start in 1.37.3)
+is unverified._
 
 `test_php_isolation_rootfs` fails with signal 11 (SIGSEGV) when running PHP 8.5
 inside a chroot/rootfs-isolated Unit application.
@@ -180,3 +205,18 @@ inside a chroot/rootfs-isolated Unit application.
 1. Run `ldd $(which php)` with PHP 8.5 and compare against the rootfs fixture contents
 2. Check `unit.log` for the full path that caused the segfault (needs core dump or `strace`)
 3. Check if `php 8.5 --define open_basedir=...` reproduces outside of Unit
+
+---
+
+## Dropped / superseded
+
+_Moved here on 2026-12-15 instead of being deleted._
+
+- **PHP TrueAsync items 1–6** — the feature was removed in 1.37.0; the missing
+  struct fields, `nxt_php_extension.c`, quit-handler timeout, in-flight semantics,
+  `drain_queue` and the test fixtures no longer exist on `master`.
+- **OpenSSL 3.6 validation** — 3.6 is EOL (2026-11-01); the CI ceiling moved to
+  3.5.9 LTS, and the plan targets OpenSSL 3.5+ and 4.x.
+- **`eclipse-temurin:11-jdk-noble` gap** — Java 11 images are no longer built;
+  Java images use Ubuntu 26.04.
+

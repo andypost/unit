@@ -2,6 +2,31 @@
 
 Python release cadence (3.13 no-GIL, 3.14 subinterpreters, annual October majors) is moving faster than most app-server stacks. This doc lands a snapshot of what Unit's Python module does today and a roadmap that keeps pace.
 
+## Status as of 2026-12-15
+
+Checked against `freeunitorg/freeunit` master `944a356` (2026-12-13) and `CHANGES`.
+
+**Shipped since this doc was written (fixes and packaging, no roadmap item):**
+- **1.37.0** — ASGI accepts WebSocket messages larger than the old limit (bugfix).
+- **1.37.1** — the embedded interpreter is pinned to the Python the module was built
+  against when `home` is not set (before, a `python3` found in `PATH` could win);
+  WSGI `CONTENT_TYPE` joins all Content-Type headers; duplicate Cookie headers
+  joined with `"; "`.
+- **1.37.2** — **Python 3.15** Docker images; ASGI keeps a queued WebSocket close
+  frame after an exception; empty `subprotocols` no longer produce a NULL tuple
+  slot; response header names over 255 bytes are refused.
+- CI: oldest and newest supported Python on every run, all versions weekly
+  (2026-11-02). Supported runtimes in `pkg/eol.json`: 3.12, 3.13, 3.14, 3.15.
+
+**Roadmap items P1–P13:** none started. No `Py_GIL_DISABLED` / `Py_mod_gil` probe
+and no subinterpreter code in `src/python/` or `auto/` on `master`. Not in the
+1.37.4 / 1.38 / 1.39 release plan. P7 (graceful reload) waits on graceful-shutdown
+P5/P6 and the ASGI `lifespan.shutdown` hook (plan P7), both unscheduled.
+
+**Version guards:** the `PY_VERSION_HEX < 3.7` / `>= 3.5` guards listed in
+[unit-todos.md](unit-todos.md) are still in the tree; with 3.12 as the oldest
+supported runtime they are now pure debt.
+
 ## Current state
 
 The module is split across ~6.5 kLoC in `src/python/`:
@@ -25,7 +50,7 @@ The module is split across ~6.5 kLoC in `src/python/`:
 - **Lifespan:** full ASGI 3 lifespan with startup/shutdown events.
 - **WebSocket:** ASGI WebSocket scope including subprotocol negotiation; no permessage-deflate.
 - **Embed:** `python-config --embed` when available (3.8+), falls back to old `--ldflags`.
-- **Version support:** claims 3.6+; actively exercised 3.10–3.13; Docker ships 3.12/3.13 and a `python3.14` variant.
+- **Version support:** claims 3.6+; actively exercised 3.10–3.13; Docker ships 3.12/3.13 and a `python3.14` variant. _(2026-12-15: images and `pkg/eol.json` cover 3.12–3.15.)_
 
 ### Known gaps
 
@@ -145,3 +170,18 @@ The module is split across ~6.5 kLoC in `src/python/`:
 | P13 | CI matrix expansion | 1w + ongoing | Long |
 
 **Headline bets:** P1 (free-threaded 3.13t) and P5 (subinterpreters) are the two items that unlock multi-core Python without the "just run more processes" tax. Ship those and FreeUnit becomes the obvious Python server for Python 3.13+.
+
+---
+
+## Dropped / superseded
+
+_Moved here on 2026-12-15 instead of being deleted._
+
+- **"Free-threaded 3.13t" as the target** — 3.13t was the experimental build; any
+  P1 work should target the current free-threaded builds (3.14t and later) of the
+  supported range 3.12–3.15. The approach is unchanged.
+- **"Actively exercised 3.10–3.13"** — superseded by the `pkg/eol.json` range
+  3.12–3.15.
+- **Ship windows "Near / Mid / Long"** — no P item has started; read them as
+  relative order only.
+

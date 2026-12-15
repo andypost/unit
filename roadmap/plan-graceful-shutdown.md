@@ -10,7 +10,32 @@ The hardest piece — per-context request draining — is **already implemented*
 
 This plan threads existing primitives into a delivered feature across **7 phases (~7–8 weeks)**. It does not invent new abstractions.
 
-## Delivery status (updated 2026-07-17 — 1.36.0 shipped)
+## Delivery status (updated 2026-12-15)
+
+**2026-12-15:** no further phase has landed since 1.36.0. Checked against
+`freeunitorg/freeunit` master `944a356` (2026-12-13): `engine->active_connections`
+exists (P4.5), but there is no `nxt_runtime_drain_active_connections()` (P5) and no
+`/reload` route in `nxt_controller.c` (P6). P5–P7 are **not in the 1.37.4 / 1.38 /
+1.39 release plan**, which is about IPC (#832/#833, #1058), TLS (#1018–#1022,
+#924) and core simplification (#1059–#1063).
+
+Lifecycle fixes that did ship after 1.36.0 and that P5 can build on:
+- 1.37.0 — a worker that got a QUIT before it was ready now acts on it; a QUIT that
+  fails because the worker already exited is logged at `info`; QUIT, CHANGE_FILE
+  and ACCESS_LOG are accepted only from main.
+- 2026-10-15 (on `master`, release 1.37.1 per commit date — unverified) — libunit
+  takes a pending QUIT after the message in hand, and initialises `quit_pending`.
+- 2026-11-05 — the router requeues unclaimed requests when the last app process
+  dies (release unverified).
+- Planned for 1.39: request cancellation signalled to apps (**#995**, related
+  **#996**) — the per-request half of what P5's drain-with-escalation needs.
+
+**PHP hook caveat:** P7 below says "PHP already done" via `nxt_php_quit_handler`
+(PR #11). That function is **not on `master`** any more; it belonged to the
+TrueAsync path, which was removed in 1.37.0 (exact removal point unverified). A
+PHP drain hook would have to be written again.
+
+### Status as of 2026-07-17 (historical)
 
 The 1.35.6 cycle shipped as **1.36.0** (merged `pre-1.35.6` → `master` via #139
 on 2026-07-17). P1–P4 are now all landed; **P5 is the resume point.**
@@ -22,7 +47,7 @@ on 2026-07-17). P1–P4 are now all landed; **P5 is the resume point.**
 | **P4.5** — `active_connections` engine primitive (pre-P5) | ✅ shipped in 1.36.0 | #111 |
 | **P3** — write-path error contract (D′), non-TLS | ✅ shipped in 1.36.0 | #97 (`c8a75942`) + #96 (`3d0e8177`, port-socket/router OOM) |
 | **P4** — engine teardown TODOs | ✅ shipped in 1.36.0 | `8f5c8886` (free `timers.changes`, `online`-gate the sendmsg log); `nxt_lib_stop` stop-engines closed as a documented decision (`d3d945c3`) — dead code with no caller, revisit only when P5 gives it one |
-| **P5** — server-initiated connection drain | **next** — its prerequisite (an enumerable in-flight list) is #111's `active_connections` | — |
+| **P5** — server-initiated connection drain | **open (2026-12-15: not started on `master`)** — its prerequisite (an enumerable in-flight list) is #111's `active_connections` | — |
 | **P6** — `POST /reload` endpoint | open (depends on P5) | — |
 | **P7** — per-language drain hooks (Python, Ruby) | open | — |
 
@@ -304,7 +329,7 @@ sequenceDiagram
 
 ---
 
-## P7 — Per-language hooks (Python, Ruby; PHP already done)
+## P7 — Per-language hooks (Python, Ruby; ~~PHP already done~~ PHP hook gone with TrueAsync, see status)
 
 **Scope:** 2 PRs (one per language).
 
@@ -354,7 +379,7 @@ sequenceDiagram
 | `test/test_idle_close_wait.py` | P3 |
 | `test/test_procman.py` | P6 |
 | `test/test_asgi_lifespan.py` | P5, P7 |
-| `test/test_php_trueasync.py` | P7 reference |
+| ~~`test/test_php_trueasync.py`~~ | ~~P7 reference~~ — removed in 1.37.0 |
 
 ## Effort summary
 
@@ -385,7 +410,21 @@ Each phase is its own feature branch off `master`, opened as a PR to `freeunitor
 - [unit-roadmap.md](unit-roadmap.md) **X3** — Graceful reload endpoint (this plan delivers it).
 - [unit-todos.md](unit-todos.md) **Pattern D** — Graceful shutdown (P1, P2, P4, P5 close it).
 - [unit-todos.md](unit-todos.md) **Pattern D′** — Silent fall-through on writes (P3 closes it).
-- [unit-php.md](unit-php.md) **P6** — already delivered upstream of this plan via PR #11.
+- [unit-php.md](unit-php.md) **P6** — ~~already delivered upstream of this plan via PR #11~~; the PR #11 hook is not on `master` (2026-12-15).
 - [unit-python.md](unit-python.md) **P7** — closed by P7 Python in this plan.
 - [unit-ruby.md](unit-ruby.md) **P7** — closed by P7 Ruby in this plan.
 - [plan-run.md](plan-run.md) — sibling plan; reuses the same drain state-machine template.
+
+---
+
+## Dropped / superseded
+
+_Moved here on 2026-12-15 instead of being deleted._
+
+- **"PHP already done" (PR #11, `nxt_php_quit_handler`)** — not on `master`; it went
+  with the TrueAsync path (1.37.0). PHP needs its own P7 hook again.
+- **`test/test_php_trueasync.py` as P7 reference** — file removed in 1.37.0; use
+  `test/test_asgi_lifespan.py` and `test/test_graceful_reload.py` (both on `master`).
+- **"P5 is the resume point" as the next work item** — superseded by the
+  1.37.4 / 1.38 / 1.39 plan; P5 is unscheduled.
+

@@ -1,5 +1,43 @@
 # FreeUnit PHP — State & Roadmap
 
+## Status as of 2026-12-15
+
+Checked against `freeunitorg/freeunit` master `944a356` (2026-12-13) and `CHANGES`.
+
+**Shipped since this doc was written:**
+- **1.37.0** (2026-10-04) — PHP **TrueAsync code path removed** (the
+  `zend_async_event_t` API never shipped in PHP 8.5 core; the probe never
+  succeeded); `flush()` now sends the response header; target index and
+  `script`-under-`root` check fixes.
+- **1.37.1** (2026-10-30) — the script is opened by PHP itself, not `fopen()` (as in
+  PHP-FPM; `open_basedir` now applies to the main script); per-request `stat`
+  skipped on fixed `script` targets; header sent with the first output; stale
+  working directory for `script` targets fixed; PHP image sets
+  `session.upload_progress.enabled = 0`; the release checks the built PHP image.
+- **1.37.2** (2026-11-09) — the module **builds with PHP 8.7** (named
+  `sapi_module_struct` members); a worker exits after a failed
+  `php_request_startup()`.
+- **1.37.3** (2026-11-27) — **PHP 8.6 images**: `php-8.6` (NTS, base published as
+  `ghcr.io/freeunitorg/php-nts`) and `php-8.6-zts`; per-child PHP start run in the
+  worker after fork (PHP 8.5+ heap key); ZTS working directory follows a replaced
+  symlink on every request.
+- **On `master` for 1.38 (unreleased):** `$_SERVER['UNIT_REWRITTEN_PATH']`
+  (nginx/unit#1615); a fixed `script` target runs from OPcache without opening the
+  file when `opcache.validate_timestamps` is off.
+- CI: `php-next.yml` builds against a PHP pre-release and php-src next; nightly
+  images for PHP 8.6 and php-src master. Supported runtimes in `pkg/eol.json`:
+  PHP 8.3, 8.4, 8.5, 8.6.
+
+**Roadmap items P1–P11:** none started on `master`. P1 (ZTS worker pool) has groundwork
+only in the sense that ZTS images now exist (8.6-zts). Not in the 1.37.4 / 1.38 /
+1.39 release plan. P6 graceful reload depends on graceful-shutdown P5/P6, which are
+unscheduled ([plan-graceful-shutdown.md](plan-graceful-shutdown.md)).
+
+**PHP 8.5 notes from `TODO.md`:** `disable_classes` is now compiled only for
+`PHP_VERSION_ID < 80500` and its tests are skipped on 8.5+ (the config key is
+silently ignored — no error yet). The rootfs SIGSEGV skip on PHP 8.5 is no longer in
+`test/test_php_isolation.py` on `master`; the fix behind that is (unverified).
+
 ## Current state
 
 The PHP module is a single 2.6 kLoC translation unit, `src/nxt_php_sapi.c`, plus the configure script `auto/modules/php`. It links against `libphp.so` (or `.a` with `--lib-static`) via `php-config`, implements the `sapi_module_struct` contract, and runs *embedded* — the PHP runtime lives inside each Unit app worker process.
@@ -10,7 +48,7 @@ The PHP module is a single 2.6 kLoC translation unit, `src/nxt_php_sapi.c`, plus
 - **Targets** (`src/nxt_php_sapi.c` — `nxt_php_target_t`): a single app can expose multiple script/root/index tuples, selected via the route `pass` string.
 - **Options** (`options.file`, `options.user`, `options.admin`): php.ini path override plus per-app ini entries injected at `ZEND_INI_SYSTEM` / `ZEND_INI_USER` scope during `nxt_php_setup`.
 - **Isolation:** inherits Unit's full isolation block — namespaces, rootfs, cgroups v2, user/uid, capabilities, seccomp.
-- **Version support:** PHP 5.4 → 8.5. Versioned behind `PHP_VERSION_ID` guards (`NXT_PHP7`, `NXT_PHP8`). Fork primary motivation is PHP 8.4/8.5 (upstream stopped at 8.3 era).
+- **Version support:** PHP 5.4 → 8.5 (2026-12-15: builds with 8.6 and 8.7 too; images for 8.3–8.6). Versioned behind `PHP_VERSION_ID` guards (`NXT_PHP7`, `NXT_PHP8`). Fork primary motivation is PHP 8.4/8.5 (upstream stopped at 8.3 era).
 
 ### ZTS today
 
@@ -22,7 +60,9 @@ ZTS (Zend Thread Safety) is **detected and initialized**, but **not exploited**:
 
 That's it. Unit still runs one request per worker process; the TSRM infrastructure is paid for but not used to run concurrent requests on threads. A ZTS build today only buys you the ability to link against a ZTS-compiled `libphp.so` (sometimes the only one available in a distro).
 
-### TrueAsync (opt-in, experimental)
+### TrueAsync (opt-in, experimental) — removed in 1.37.0
+
+_2026-12-15: historical. See the Dropped / superseded list._
 
 See `true-async.md`. Enabled by `async: true` + `entrypoint`. Uses the Zend Async API (`zend_async_event_t`, `zend_async_scope`) to drive multiple concurrent requests inside one process via coroutines/Fibers, scoped superglobals, `register_handler()` callback. Build-gated by `NXT_PHP_TRUEASYNC` (`zend_async_event_t` feature probe). Requires a PHP build that ships the TrueAsync API — not mainstream PHP yet. Single-process concurrency, cooperatively scheduled; does not use threads.
 
@@ -30,7 +70,7 @@ See `true-async.md`. Enabled by `async: true` + `entrypoint`. Uses the Zend Asyn
 
 `auto/modules/php` defines, based on feature probes:
 - `NXT_ZEND_SIGNAL_STARTUP` — call `zend_signal_startup()` to work around php#71041.
-- `NXT_PHP_TRUEASYNC` — TrueAsync API available.
+- ~~`NXT_PHP_TRUEASYNC` — TrueAsync API available.~~ (removed in 1.37.0)
 - `NXT_PHP_PRE_REQUEST_INIT` — `sapi_module_struct.pre_request_init` field present (newer PHP).
 - `--lib-static`, `--lib-path`, `--config`, `--module` — pick the libphp, its path, the resulting `.unit.so` name.
 
@@ -149,7 +189,7 @@ Every roadmap item should update the status API under `/status/applications/<nam
 
 | # | Item | Effort | Ship window |
 |---|------|--------|-------------|
-| P1 | ZTS thread-per-request worker pool | 2–3w | Near |
+| P1 | ZTS thread-per-request worker pool | 2–3w | Near — not started (2026-12-15) |
 | P2 | PHP status API (opcache/JIT/counters) | 1w | Near |
 | P3 | Preload/warmup hook | 3d | Near |
 | P4 | Persistent worker mode (Octane-style) | 4–6w | Mid |
@@ -162,3 +202,20 @@ Every roadmap item should update the status API under `/status/applications/<nam
 | P11 | WASM PHP target spike | 2–3w | Long |
 
 **Headline bets:** P1 (ZTS worker pool) and P4 (persistent worker) are the two changes that would most clearly differentiate FreeUnit from PHP-FPM and justify the fork's existence beyond "keeps working on PHP 8.5." Ship those and the PHP story writes itself.
+
+---
+
+## Dropped / superseded
+
+_Moved here on 2026-12-15 instead of being deleted._
+
+- **TrueAsync (opt-in, experimental)** — code path, `NXT_PHP_TRUEASYNC` probe,
+  `entrypoint` target key and test suite removed in 1.37.0. It targeted a
+  `zend_async_event_t` API that PHP 8.5 core did not ship, read config members that
+  did not exist and called an undefined `nxt_php_extension_init()`.
+- **"Persistent worker outside of TrueAsync" / "Fibers adoption confined to
+  TrueAsync"** (known gaps 2 and 8) — the TrueAsync half of those sentences no
+  longer applies; P4 and P8 stand on their own.
+- **Ship windows "Near / Mid / Long" (1–12 months from spring 2026)** — no P item has
+  started; read the windows as relative order only.
+

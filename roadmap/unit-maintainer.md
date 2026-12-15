@@ -20,6 +20,33 @@ If voice-message transcripts are provided later, this file should be updated and
 
 ---
 
+## Status as of 2026-12-15
+
+_Dated note; details and evidence in [unit-roadmap.md](unit-roadmap.md) → **Status
+as of 2026-12-15**._
+
+- **Released since this file was written:** 1.36.0 (2026-07-17), 1.36.1
+  (2026-08-28), 1.37.0 (2026-10-04), 1.37.1 (2026-10-30), 1.37.2 (2026-11-09),
+  1.37.3 (2026-11-27). `master` is `944a356` (2026-12-13).
+- **Current priorities are the release plan, not the waves below:** 1.37.4 (due
+  2026-12-31: #924 sendfile limit fix, #1058 findings without a queue-policy
+  change), 1.38 (hard date 2027-01-29: TLS 1.3 #1020–#1022, rest of #924,
+  #832/#833, #1060–#1063, `Groups` docs, minimum OpenSSL 3.5), 1.39 (TLS module,
+  router split, request cancellation #995, njs exit).
+- **Working method:** small stacked PRs (one function or invariant per PR,
+  `fixup!` + autosquash), parallel cloud Claude sessions, Codex and DeepSeek
+  first-pass review, formal model coverage tracked in
+  `andypost/freeunit-model#4` (TLA+ and Python Model A/B).
+- **First-wave items:** D5 config errors ✅ 1.36.1; graceful-shutdown core
+  P1–P4 ✅ 1.36.0 (P5 connection drain not started); D1 armv7 partial (`-m32`
+  CI leg, 32-bit fixes in 1.37.1; SIGBUS fix unverified); G1 support matrix ✅ as
+  data (`pkg/eol.json`), `SUPPORT.md` still missing; G2 draft GHSA publication
+  (unverified); X1/X2/X6 not started.
+- **"Decide what to do with weakly maintained TLS backends"** — decided: removed
+  in 1.37.0.
+
+---
+
 ## One-sentence maintainer thesis
 
 **FreeUnit should avoid becoming three separate partially-custom app servers and instead ship a small set of core/libunit primitives once, then let PHP, Python, and Ruby plug into them with thin hooks.**
@@ -100,7 +127,7 @@ Reason:
 - Improve config validation
 - Finish graceful shutdown / lifecycle correctness
 - Reduce active support burden from very old language minors
-- Decide what to do with weakly maintained TLS backends outside OpenSSL
+- ~~Decide what to do with weakly maintained TLS backends outside OpenSSL~~ — done: removed in 1.37.0
 
 ### Phase B — cross-cutting primitives
 
@@ -368,7 +395,7 @@ Create or confirm tracked issues for:
 
 - graceful shutdown / reload prerequisites
 - old language-version support burden
-- alternative TLS backend policy
+- ~~alternative TLS backend policy~~ (resolved: backends removed in 1.37.0)
 - body streaming limitations
 - HTTP/2 design scope and staging plan
 - scheduler ABI design
@@ -411,14 +438,14 @@ Do not let HTTP/2 starve the rest of the platform roadmap.
 ## Proposed near-term maintainer backlog
 
 ### First wave
-- D1 armv7 fix
-- D5 config validation improvements
-- graceful shutdown core work
+- D1 armv7 fix — partial (2026-12-15)
+- D5 config validation improvements — ✅ 1.36.1
+- graceful shutdown core work — P1–P4 ✅ 1.36.0; P5 open
 - X1 preload contract
 - X2 status schema
 - X6 per-target env/path overrides
-- G1 support matrix
-- G2 security process
+- G1 support matrix — ✅ as `pkg/eol.json`/`EOL.md`; `SUPPORT.md` open
+- G2 security process — GHSA publication (unverified)
 
 ### Second wave
 - D8 structured logs
@@ -445,6 +472,10 @@ Do not let HTTP/2 starve the rest of the platform roadmap.
 ---
 
 ## Telegram voice messages — pending verification
+
+_2026-12-15: superseded — the transcripts were obtained and summarised in
+[maintainer-from-telegram.md](maintainer-from-telegram.md). Kept for history; see
+the Dropped / superseded list at the end._
 
 I could not access the Telegram voice messages directly, so the following section is intentionally conservative.
 
@@ -486,3 +517,19 @@ FreeUnit can become a credible long-term project if it stays disciplined about s
 
 The project’s biggest risk is not lack of ideas.
 It is shipping too many ideas before the common platform underneath them is solid.
+
+---
+
+## Dropped / superseded
+
+_Moved here on 2026-12-15 instead of being deleted._
+
+- **"Important limitation" / pending Telegram verification** — superseded by
+  [maintainer-from-telegram.md](maintainer-from-telegram.md), written from the
+  transcripts.
+- **"Opinions on whether TrueAsync stays experimental"** — moot: the TrueAsync code
+  path was removed in 1.37.0 (the Zend async API did not ship in PHP 8.5).
+- **Alternative TLS backend policy** — resolved by removal in 1.37.0.
+- **The four "waves" as a schedule** — superseded by the 1.37.4 / 1.38 / 1.39
+  release plan; the waves remain a useful ordering for work after 1.39.
+

@@ -1,6 +1,26 @@
 # FreeUnit Ruby — State & Roadmap
 
-Ruby moves on an annual Christmas-day release cadence (3.3 in 2023, 3.4 in 2024, 3.5 in 2025). Each recent release has shipped major runtime features (Ractors, Fiber scheduler, YJIT, Prism parser) that an app server can exploit — and that Unit's module currently ignores.
+Ruby moves on an annual Christmas-day release cadence (3.3 in 2023, 3.4 in 2024, 3.5 in 2025 — _2026-12-15: that release shipped as 4.0_). Each recent release has shipped major runtime features (Ractors, Fiber scheduler, YJIT, Prism parser) that an app server can exploit — and that Unit's module currently ignores.
+
+## Status as of 2026-12-15
+
+Checked against `freeunitorg/freeunit` master `944a356` (2026-12-13).
+
+- **Correction — threads already exist.** `src/ruby/nxt_ruby.c` has
+  `nxt_ruby_init_threads()` / `nxt_ruby_join_threads()`, and
+  `nxt_conf_validation.c` accepts `"threads"` for Ruby applications, as for Python,
+  Perl and Java. This came from upstream Unit (the release that added it is
+  unverified). Known gap 1 and roadmap item **P1** below were written on a wrong
+  premise; see the Dropped / superseded list. What remains open is documentation
+  and tests for thread-safety expectations, not the thread pool itself.
+- **Multiarch libdir probe (P2):** still open — the TODO is still in
+  `auto/modules/ruby` and in `.github/workflows/analysis-clang-ast.yml`.
+- **Runtimes:** `pkg/eol.json` lists Ruby 3.3, 3.4 and **4.0** (Ruby 4.0 was the
+  December 2025 release, not "3.5").
+- Shipped since: 1.37.0–1.37.2 fixes that touched Ruby are header split, body close
+  and response header name length checks (tests added 2026-10-26); no roadmap item.
+- **Roadmap items P2–P14:** none started; not in the 1.37.4 / 1.38 / 1.39 release
+  plan.
 
 ## Current state
 
@@ -45,7 +65,7 @@ Ruby moves on an annual Christmas-day release cadence (3.3 in 2023, 3.4 in 2024,
 
 ### Near term (1–3 months)
 
-**P1. Thread pool per worker (`threads: N`).**
+**P1. Thread pool per worker (`threads: N`).** _(2026-12-15: already in the tree, see status; dropped)_
 - Create N Ruby threads at startup, each blocked on a request queue. Use `rb_thread_create` / `rb_thread_call_without_gvl` correctly around the request dispatch path.
 - Despite the GVL, I/O-bound workloads (most Rails apps) see large throughput gains because `IO#read`, DB driver calls, etc. release the GVL.
 - Rack apps are not guaranteed thread-safe; default `threads: 1` for backwards compat, require explicit opt-in. Document `config.threadsafe!` expectations.
@@ -130,7 +150,7 @@ Ruby moves on an annual Christmas-day release cadence (3.3 in 2023, 3.4 in 2024,
 
 | # | Item | Effort | Ship window |
 |---|------|--------|-------------|
-| P1 | Thread pool per worker | 2w | Near |
+| ~~P1~~ | ~~Thread pool per worker~~ | — | already exists (see status) |
 | P2 | Multiarch libdir probe fix | 2d | Near |
 | P3 | Preload / warmup | 3d | Near |
 | P4 | Ruby status API (GC/YJIT/threads) | 1w | Near |
@@ -152,3 +172,19 @@ Ruby moves on an annual Christmas-day release cadence (3.3 in 2023, 3.4 in 2024,
 ## Cross-cutting (Python + Ruby + PHP)
 
 The scheduler (`unit-cron.md`), graceful reload endpoint, preload/warmup pattern, status-API layout, OpenTelemetry span conventions, and persistent-worker mode are **all the same feature four times**. Design them generically in the router/libunit layer and have each SAPI implement thin hooks. Otherwise you'll ship three slightly-different reload endpoints and regret it.
+
+---
+
+## Dropped / superseded
+
+_Moved here on 2026-12-15 instead of being deleted._
+
+- **P1 thread pool per worker / known gap 1 "No threads"** — wrong premise: the
+  Ruby module already supports `"threads"` (inherited from upstream Unit). Follow-up,
+  if any: document Rack thread-safety expectations and add load tests with
+  `threads > 1`.
+- **"3.5 in 2025"** — Ruby's 2025 release was 4.0; `pkg/eol.json` tracks 3.3, 3.4,
+  4.0.
+- **Ship windows "Near / Mid / Long"** — no P item has started; read them as
+  relative order only.
+

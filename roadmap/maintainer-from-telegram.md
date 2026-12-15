@@ -6,6 +6,18 @@ This document contains only ideas that are directly supported by the provided Te
 
 It is intentionally separate from earlier maintainer notes that were based on the roadmap and public repository docs.
 
+> **Status as of 2026-12-15.** This is a historical record of the transcripts and
+> stays as written. Facts since then that touch these ideas:
+> - The in-tree PHP TrueAsync path (the closest existing code to "hidden async PHP")
+>   was **removed in 1.37.0**: the `zend_async_event_t` API it needed did not ship
+>   in PHP 8.5 core. Runtime-level async PHP has no code on `master`.
+> - WASM work continues on the component backend: wasmtime 48 LTS (1.37.0), WASI
+>   0.3 prototype PR #937 and outbound HTTP(S) PR #1049 — see
+>   [unit-wasm.md](unit-wasm.md). PHP-in-WASM (CLI-style or FPM-in-WASM) has no
+>   PR.
+> - The current release plan (1.37.4 / 1.38 / 1.39) is about IPC, TLS and core
+>   simplification, not the product-direction questions below; those remain open.
+
 ---
 
 ## 1. Core strategic tension: Unit vs Docker-era packaging

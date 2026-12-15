@@ -3,6 +3,17 @@
 Extension point analysis and implementation details for the task execution primitive,
 built-in scheduler, and WASM task integration.
 
+> **Status as of 2026-12-15:** not started. `freeunitorg/freeunit` master `944a356`
+> has no `/run` control route, no `"schedules"` config member and no
+> `nxt_cron.c`/`nxt_scheduler.c`. The scheduler is not in the 1.37.4 / 1.38 / 1.39
+> release plan (IPC, TLS, core simplification — see
+> [unit-roadmap.md](unit-roadmap.md)). Its lifecycle dependency, graceful-shutdown
+> P5 (connection drain), is also unscheduled
+> ([plan-graceful-shutdown.md](plan-graceful-shutdown.md)).
+>
+> The Gantt dates in **Implementation Timeline** (Phase 1 from 2026-05-01) have
+> passed without work starting; read the chart as relative durations only.
+
 ---
 
 ## Table of Contents
@@ -967,7 +978,7 @@ src/ruby/nxt_ruby.c            # + task_handler: rb_load_protect
 
 ```mermaid
 gantt
-    title /run + Scheduler Implementation Timeline
+    title /run + Scheduler Implementation Timeline (2026-05 dates are stale, see status note)
     dateFormat  YYYY-MM-DD
     axisFormat  %b %d
 
@@ -1015,3 +1026,16 @@ graph TD
     style WASM fill:#dfd,stroke:#333
     style D3 fill:#999,stroke:#333
 ```
+
+---
+
+## Dropped / superseded
+
+_Moved here on 2026-12-15 instead of being deleted._
+
+- **Absolute Gantt dates (start 2026-05-01)** — stale; the work has not started and
+  is not in the 1.37.4 / 1.38 / 1.39 plan.
+- **"Phase 1 requires no SAPI changes" as a reason to ship first** — still true, but
+  the priority call is now made by the release plan in
+  [unit-roadmap.md](unit-roadmap.md).
+

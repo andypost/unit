@@ -11,7 +11,89 @@ Per-language detail lives in:
 
 ---
 
-## Release status — 1.36.0 (SHIPPED 2026-07-17, merged to `master`)
+## Status as of 2026-12-15
+
+_Dated note. Sources: `freeunitorg/freeunit` master `944a356` (2026-12-13),
+its `CHANGES`, tags, `pkg/eol.json`, `EOL.md`; milestones and PR numbers as
+checked on 2026-12-15. Anything not checked against the tree is marked
+"(unverified)"._
+
+### Shipped since 1.36.0
+
+| Release | Date | Highlights relevant to this roadmap |
+|---|---|---|
+| **1.36.1** | 2026-08-28 | Config validation errors carry an RFC 6901 JSON Pointer (`location.path`) — **D5 done**; `/status` reports OTel span export health; OpenSSL 4.0 build support; OpenSSL ≥ 1.1.1 required; session-ticket key callback fix; wasm component module drops guest outbound HTTP; wasmtime (component) 36 → 47.0.2. |
+| **1.37.0** | 2026-10-04 | GnuTLS / CyaSSL / PolarSSL backends **removed** (unit-todos Pattern A); PHP TrueAsync code path **removed**; wasmtime 48.0.5 LTS for both wasm modules; `--hardening`; static-file byte ranges + conditional requests; `GET /certificates` fingerprints, `PUT /certificates/<name>` in-place replace; cgroup-v2-aware default `listen_threads`; `limits.timeout` also bounds the wait for an app process; state files written by a short-lived child; dead code removed (fiber, nxt_job, nxt_mem_zone, nxt_dyld, nxt_queue.c, `NXT_TESTS` hooks). |
+| **1.37.1** | 2026-10-30 | `--regex-jit` (PCRE2 JIT), `--usdt` static probes, reproducible builds with `SOURCE_DATE_EPOCH`, 32-bit `size_t`/`off_t` fixes and gcc 32-bit build fix, signalfd drained in one wakeup, client-caused TLS errors logged at `info`, PHP script opened without `fopen()`, Node.js 20 image retired. |
+| **1.37.2** | 2026-11-09 | PHP module builds with PHP 8.7; Python 3.15 images; compression of unknown-length responses, zlib 32 KiB window, bounded Brotli/zstd state; contrib njs 1.0.2; prototype/discovery accept NEW_PORT/REMOVE_PID only from main. |
+| **1.37.3** | 2026-11-27 | Security release (WebSocket unsent-message crash/leak, double decoding of `rewrite`/`pass` template variables, leading `..` after `rewrite`, raw space/CTL/`#` in request targets, WebSocket header buffers freed too early); PHP 8.6 images (NTS default, ZTS explicit); wasmtime 48.0.10. Merged into `master` as `3aa532f` (2026-11-28). |
+
+`master` (`944a356`, 2026-12-13) already carries an open **1.38.0** section in
+`CHANGES` (unreleased): UTF-mode route regexes with a byte-mode twin, build
+provenance attestation of the source tarball and `.deb` packages,
+`$_SERVER['UNIT_REWRITTEN_PATH']` for PHP, and OPcache-only execution of a fixed
+PHP `script` target.
+
+### Release plan (decided 2026-12-15)
+
+| Milestone | Due | Scope |
+|---|---|---|
+| **1.37.4** | 2026-12-31 | sendfile write-limit fix from **#924**; findings of **#1058** (router IPC delays) **without** a queue-policy change. |
+| **1.38** | New Year if review keeps up; hard date **2027-01-29** | TLS 1.3 resumption/validation **#1020–#1022** (tracker #1018); rest of **#924** (`SSL_sendfile` with kTLS); libunit queue **#832/#833** (after rebase); core simplification drafts **#1060–#1063** (tracker #1059); `Groups` documentation (post-quantum `X25519MLKEM768` needs no new key, `conf_commands` → `Groups`); minimum OpenSSL **3.5**. Release-prep PR **#969** is 73 commits behind `master` and needs a rebase. |
+| **1.39** | — | TLS module extraction (prototype `freeunitorg/freeunit-exp#42`); `nxt_router.c` split into `nxt_router_{conf,app,ipc}.c` (#1059 track 4 phase 2); request cancellation signalled to apps (**#995**, related #996); njs exit (see below). |
+
+**Not on `master` yet:** the IPC rework (**#896**, libunit queue **#832–#834**,
+**#805**). **#1058** found a single saturated router thread; two router threads on
+separate cores gave **1.75×** RPS, and #832/#833 are to merge after a rebase.
+
+**TLS direction.** The module prototype in `freeunit-exp#42` builds two
+variants: `tls-openssl3` (minimum OpenSSL 3.5) and `tls-openssl4`. OpenSSL 3.0
+and 3.6 are EOL; 3.5 is LTS to 2030-04; 4.0 is supported to 2027-05; 4.1 was
+released 2026-10-23. _Open point:_ `EOL.md` on `master` still keeps the build
+floor at **1.1.1** because RHEL 8 ships a vendor-patched 1.1.1 (supported into
+2029); raising the minimum to 3.5 in 1.38 drops RHEL 8 builds against the system
+OpenSSL — the support-matrix entry needs to be updated with that decision.
+Outbound HTTPS for `proxy` does not exist and never did in upstream Unit; it is
+not on the plan.
+
+**njs direction.** FreeUnit builds njs **1.0.2** with `--no-quickjs` from the fork
+`freeunitorg/njs`. Upstream deprecated the njs *engine* in njs 1.0.0 (the project
+itself is alive: 1.0.3 on 2026-12-10). Plan: an engine-neutral scripting
+interface first, then a **QuickJS-ng** backend; the njs engine leaves in 1.39.
+
+**WebAssembly.** WASI 0.3 prototype **#937**; outbound HTTP(S) for wasm
+components **#1049** (rustls). See [unit-wasm.md](unit-wasm.md).
+
+### Working method (decided 2026-12-15)
+
+- Small stacked PRs: one function or one invariant per PR; `fixup!` commits +
+  `--autosquash` before merge.
+- Parallel cloud Claude sessions per PR; Codex and DeepSeek give the first-pass
+  review before a human review.
+- Formal model coverage: epic `andypost/freeunit-model#4` (TLA+ plus the Python
+  Model A/B) tracks which IPC/lifecycle invariants are modelled.
+
+### Item status at a glance
+
+| Item | Status 2026-12-15 |
+|---|---|
+| D0 io_uring | Not on `master` (no io_uring engine in `src/`/`auto/`); branch state (unverified). Not in the 1.37.4–1.39 plan. |
+| D1 armv7 | Partial: `-m32` compile-only CI leg (2026-10-17, blocks PRs), 32-bit fixes in 1.37.1. armv7 SIGBUS fix / armv7 test runs: (unverified). |
+| D2 HTTP/2 | Not started. |
+| D3 body streaming | Partial: streamed-response compression (1.37.2), chunked-body fixes (1.37.0–1.37.1); cancellation #995 planned for 1.39. |
+| D4 TLS | See _TLS direction_ above; alt backends removed in 1.37.0. |
+| D5 config errors | **Done — 1.36.1** (JSON Pointer `location.path`). |
+| D6–D9 | Not started (no trace in `CHANGES` through 1.38.0 draft). D8-adjacent: `--usdt` probes (1.37.1). |
+| D10 fuzzing | `fuzzing.yml` workflow exists; coverage extent (unverified). |
+| X1–X8 | Not started, except X2-adjacent: `/status` telemetry counters (1.36.1). |
+| X3 / graceful | P1–P4 shipped in 1.36.0; P5–P7 not on `master`, not in the 1.37.4–1.39 plan. |
+| X5 scheduler | Not started. |
+| G1 | `pkg/eol.json`/`EOL.md` live; `SUPPORT.md` still absent on `master`. |
+| G9 | `PRINCIPLES.md` for contributors and reviewers added 2026-12-13. |
+
+---
+
+## Release status — 1.36.0 (SHIPPED 2026-07-17, merged to `master`) — historical
 
 _Dated note; revisit each release._ The 1.35.6 cycle **shipped as 1.36.0** on
 2026-07-17 — `pre-1.35.6` was merged to `master` via **#139** (merge commit, not
@@ -66,7 +148,7 @@ not here. The only actions left, all security-track owned:
 
 - ✅ **Done (2026-07-17)** — `pre-1.35.6` merged to `master` via **#139** (merge
   commit, not fast-forward), shipped as **1.36.0**.
-- **Remaining (post-tag):** publish the two draft GHSAs + request CVEs — `GHSA-768w-qrh2-jjvh`
+- **Remaining (post-tag), status 2026-12-15 (unverified):** publish the two draft GHSAs + request CVEs — `GHSA-768w-qrh2-jjvh`
   (control-socket peer-auth + cgroup TOCTOU, High) and `GHSA-g6v8-r577-76jm`
   (WebSocket OOB / cross-frame disclosure, High) — then backport #14/#18 to
   **1.34.x LTS**. This advances **G2 (security disclosure process)** below.
@@ -81,10 +163,11 @@ not here. The only actions left, all security-track owned:
   path, TLS certificate names, and njs module paths (PR-A, #117) and to the
   templated `share`/`chroot` paths at request-resolution time (PR-B, #125).
   `index` was intentionally left as a plain static config value. The issue can
-  be closed once PR-B lands in a tagged release.
-- Deferred, non-blocking: `andypost/unit#26` (Trivy + cgroup NUL); **wasmtime → 44**
-  for the last `rustls-webpki` CVE, blocked until wasmtime moves off rustls 0.22
-  (first release on webpki 0.103 is 44.0.0; see [unit-wasm.md](unit-wasm.md) W1);
+  be closed once PR-B lands in a tagged release. _2026-12-15: PR-B is in 1.36.0;
+  issue state (unverified)._
+- Deferred, non-blocking: `andypost/unit#26` (Trivy + cgroup NUL); ~~**wasmtime → 44**
+  for the last `rustls-webpki` CVE~~ — superseded: both wasm modules moved to the
+  wasmtime **48 LTS** line in 1.37.0 (now 48.0.10, see [unit-wasm.md](unit-wasm.md) W1);
   **[#130](https://github.com/freeunitorg/freeunit/issues/130)** — `pkg/docker`
   `template.Dockerfile` `dpkg-query`/`set -e` pipeline can silently truncate
   `/requirements.apt` (template-wide, packaging hygiene; see G5).
@@ -95,6 +178,9 @@ _Working state / resume notes live in `plan-finish-vectors.md` (maintainer-priva
 
 With the security wave closed, the next cycle is **feature / platform work**.
 Priority order (decided for the post-1.36 cycle):
+
+_2026-12-15: this list is superseded by the release plan in **Status as of
+2026-12-15** above; per-item status is in the table there._
 
 1. **★ FLAGSHIP — Graceful shutdown / reload: finish the series.** #107/#108/#111
    shipped the signal split, listener drain, and the `active_connections` engine
@@ -220,7 +306,7 @@ These items live in the **core daemon** (`src/nxt_router.c`, `src/nxt_controller
 
 Independent of language modules. Most of these are overdue or acknowledged bugs.
 
-### D0. io_uring event engine  *(in flight — most-developed core work)*
+### D0. io_uring event engine  *(2026-12-15: not on `master`; branch state unverified)*
 
 A new `io_uring`-based event engine alongside epoll, developed on
 `andypost/unit` and destined for upstream. Unlike the mostly-aspirational D1–D10
@@ -253,6 +339,9 @@ below, this is real in-flight code under review, staged for low risk:
 
 ### D1. 32-bit ARM alignment fixes (armv7/armhf)
 
+_2026-12-15: partial — `-m32` compile-only CI leg (2026-10-17) and 32-bit fixes in
+1.37.1; the armv7 SIGBUS fix itself is (unverified)._
+
 See [unit-arm32.md](unit-arm32.md). Active CI failure today. Three-stage fix:
 - Static asserts on struct offsets that must be 8-byte aligned.
 - `nxt_aligned(8)` + padding on `nxt_port_mmap_header_t`, `nxt_port_queue_t`, `nxt_thread_time_t`.
@@ -276,6 +365,13 @@ See [unit-arm32.md](unit-arm32.md). Active CI failure today. Three-stage fix:
 
 ### D4. TLS modernization
 
+_2026-12-15:_ GnuTLS/CyaSSL/PolarSSL removed (1.37.0); OpenSSL 4.0 builds
+(1.36.1); session-ticket callback fix (1.36.1); client-caused handshake errors at
+`info` (1.37.1). Next: TLS 1.3 resumption/validation #1020–#1022 and `Groups`
+docs in 1.38 (post-quantum `X25519MLKEM768` needs no new key, OpenSSL 3.5+);
+TLS module extraction in 1.39 (`freeunit-exp#42`). OCSP stapling and ECH: not
+scheduled.
+
 - TLS 1.3 is fine. Audit:
   - Session ticket rotation defaults.
   - OCSP stapling (not currently supported).
@@ -284,7 +380,10 @@ See [unit-arm32.md](unit-arm32.md). Active CI failure today. Three-stage fix:
 - Error-path correctness on writes already addressed by PR #54 / issue #28 (see `unit-todos.md` TLS section); treat it as the contract any new TLS-adjacent code must respect.
 - **Effort:** ~2 weeks for OCSP stapling; rest is ongoing.
 
-### D5. Config validation / error messages
+### D5. Config validation / error messages — ✅ DONE in 1.36.1 (2026-08-28)
+
+_Rejected configurations now carry an RFC 6901 JSON Pointer in `location.path`.
+"Suggestions" were not part of it._
 
 - `nxt_conf_validation.c` errors are frequently unhelpful ("invalid configuration"). Add JSON Pointer paths and suggestions.
 - **Effort:** ~1 week, high user-visible value.
@@ -323,6 +422,9 @@ Not code, but define the fork. These determine whether FreeUnit is a drive-by pa
 
 ### G1. Supported-versions matrix
 
+_2026-12-15: `pkg/eol.json` now also tracks Wasmtime (48 LTS to 2028-08) and the
+OpenSSL floor/ceilings in `EOL.md`; `SUPPORT.md` still absent on `master`._
+
 **Mostly delivered as machine-enforced data (#124), not just a doc.**
 - **`pkg/eol.json`** is now the single source of truth for supported runtime
   (PHP/Python/Ruby/Node/Perl/Go/Java) and OS (Alpine/Debian/RHEL/Ubuntu/…)
@@ -353,6 +455,12 @@ Not code, but define the fork. These determine whether FreeUnit is a drive-by pa
 
 ### G4. Public CI matrix
 
+_2026-12-15: added since July — `php-next.yml` (PHP pre-release and php-src
+next), nightly PHP 8.6 / php-src master images, `-m32` build leg, Alpine timing
+runs (also on one CPU), tsan/sanitize workflows, oldest+newest Python on each
+run (all weekly), GCC 4.4 on CentOS 6, shell lint. armv7 runtime CI: still
+missing._
+
 - **In progress:** the runtime build/test matrix (Go/Java/Node/PHP/Python/Ruby)
   is now **data-driven from `pkg/eol.json`** (G1) — e.g. the Java legs cover
   17/21/25/26, and `build-test.yml` re-runs when `eol.json` changes (#127).
@@ -364,6 +472,10 @@ Not code, but define the fork. These determine whether FreeUnit is a drive-by pa
 - **Effort:** ~2 weeks initial + ongoing maintenance.
 
 ### G5. Package distribution
+
+_2026-12-15: `.deb` packages and the source tarball are attached to releases;
+build provenance attestation is on `master` for 1.38. Homebrew packaging moved
+to the freeunitorg tap (2026-11-24). #130: (unverified)._
 
 - Today: Docker images in GHCR, generated from `pkg/docker/template.Dockerfile`
   with the version list read from `pkg/eol.json` (G1). Expand:
@@ -399,6 +511,9 @@ Not code, but define the fork. These determine whether FreeUnit is a drive-by pa
 
 ### G9. Contributor pipeline
 
+_2026-12-15: `PRINCIPLES.md` (contributor and reviewer principles) added on
+`master` 2026-12-13._
+
 - `CONTRIBUTING.md` is minimal. Add a "good first issue" list, document the review process, pick a DCO vs CLA policy.
 - Monthly community call? Quarterly? Probably not needed yet; revisit when contributor count > 10.
 - **Effort:** 2 days.
@@ -415,6 +530,10 @@ Not code, but define the fork. These determine whether FreeUnit is a drive-by pa
 ---
 
 ## Consolidated timeline
+
+_2026-12-15: written in spring 2026; months 1–6 have passed with almost none of
+the X*/P* items started. Kept for the dependency picture only — the dated plan is
+**Release plan** in the status section above._
 
 Grouped to show parallelizable streams. Rows are calendar months from "today."
 
@@ -452,3 +571,21 @@ That's the positioning: the last NGINX Unit you'll ever need, and the first serv
 - **Contributors:** pick any `X*` (cross-cutting) or `D*` (daemon) item as a standalone PR. Language items (`P*` in sub-docs) depend on their `X*` parent — coordinate.
 - **Users:** the table above lets you see when a feature you need is expected. Open an issue to bump priority.
 - **Maintainers:** revisit quarterly. Mark items DONE / DROPPED / RESCHEDULED with dated notes. Don't let this document rot.
+
+---
+
+## Dropped / superseded
+
+_Moved here on 2026-12-15 instead of being deleted._
+
+- **wasmtime → 44 for `rustls-webpki`** — superseded by the move to the wasmtime
+  48 LTS line in 1.37.0 (48.0.10 since 1.37.3).
+- **PHP TrueAsync** (listed under unit-php.md in the header) — code path removed in
+  1.37.0: the `zend_async_event_t` API never shipped in PHP 8.5 core.
+- **Alternative TLS backends** (implicit in D4) — GnuTLS, CyaSSL and PolarSSL
+  removed in 1.37.0; OpenSSL is the only backend.
+- **"After 1.36.0" priority list** — superseded by the 1.37.4 / 1.38 / 1.39 release
+  plan; graceful-shutdown P5–P7, X1/X2/X6 and io_uring are not in that plan.
+- **12-month month-by-month timeline** — no longer a schedule; kept above for the
+  dependency picture only.
+

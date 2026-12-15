@@ -4,6 +4,18 @@ Running periodic CLI tasks (drush cron, Laravel `artisan schedule:run`, Rails `r
 
 Host cron + docker exec is the status quo. Its problems: duplicated isolation config, no unified logging/metrics, drift between web and cron environments, awkward credential surface.
 
+> **Status as of 2026-12-15:** not started. `freeunitorg/freeunit` master `944a356`
+> has no `/run` control route, no `"schedules"` config member and no
+> `nxt_cron.c`/`nxt_scheduler.c`. The scheduler is not in the 1.37.4 / 1.38 / 1.39
+> release plan (IPC, TLS, core simplification — see
+> [unit-roadmap.md](unit-roadmap.md)). Its lifecycle dependency, graceful-shutdown
+> P5 (connection drain), is also unscheduled
+> ([plan-graceful-shutdown.md](plan-graceful-shutdown.md)).
+>
+> Related since this was written: the WASM component module dropped guest outbound
+> HTTP in 1.36.1, and PR #1049 proposes outbound HTTP(S) again (rustls) — relevant
+> for open question 3 (WASI tasks that call out). See [unit-wasm.md](unit-wasm.md).
+
 ---
 
 ## Target UX
@@ -215,3 +227,13 @@ unit-docs/source/howto/
 ```
 
 Estimated effort: Phase 1 ~1 week, Phase 2 ~3–4 weeks including one SAPI, Phase 3 ~2 weeks. Parser + timer wiring is small; the bulk is SAPI integration and test coverage across languages.
+
+---
+
+## Dropped / superseded
+
+_Moved here on 2026-12-15 instead of being deleted._
+
+- **"Phase 1 ~1 week" as a near-term estimate** — the phase was never started; no
+  date is attached any more.
+

@@ -260,3 +260,23 @@ def test_wasm_component_execution_timeout_unreached():
 
     # And again on a warm worker, where the store is armed per request.
     assert client.get()['status'] == 200, 'warm'
+
+
+def test_wasm_component_compile_once(findall):
+    # The prototype compiles; its workers share the code.
+    client.load('hello_world', processes=2)
+
+    for _ in range(4):
+        assert client.get()['body'] == 'Hello'
+
+    assert len(findall(r'wasm component compiled')) == 1, 'one compile'
+
+    assert 'success' in client.conf_get(
+        '/control/applications/hello_world/restart'
+    ), 'restart'
+
+    for _ in range(4):
+        assert client.get()['body'] == 'Hello'
+
+    assert len(findall(r'wasm component compiled')) == 2, 'new prototype'
+    assert findall(r'exited on signal') == [], 'no crash'

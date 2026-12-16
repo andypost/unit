@@ -8,10 +8,11 @@ use std::ffi::{CStr, CString};
 use std::future::Future;
 use std::mem::MaybeUninit;
 use std::os::raw::c_int;
+use std::path::Path;
 use std::process::exit;
 use std::ptr;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use wasmtime::component::{Component, Linker, ResourceTable};
 use wasmtime::{Config, Engine, Store};
@@ -66,11 +67,11 @@ pub static mut nxt_app_module: bindings::nxt_app_module_t = {
 
 static GLOBAL_CONFIG: OnceLock<GlobalConfig> = OnceLock::new();
 static GLOBAL_STATE: OnceLock<GlobalState> = OnceLock::new();
+static PREPARED: OnceLock<Prepared> = OnceLock::new();
 
 unsafe extern "C" fn setup(
     task: *mut bindings::nxt_task_t,
-    // TODO: should this get used?
-    _process: *mut bindings::nxt_process_t,
+    process: *mut bindings::nxt_process_t,
     conf: *mut bindings::nxt_common_app_conf_t,
 ) -> bindings::nxt_int_t {
     handle_result(task, || {
@@ -107,6 +108,16 @@ unsafe extern "C" fn setup(
             execution_timeout: wasm_conf.execution_timeout.into(),
         });
         assert!(result.is_ok());
+
+        // Compile here, in the prototype, so that workers share the code.
+        // A rootfs or a relative path can resolve to a different file after
+        // chroot/chdir, so then the worker compiles, as before.
+        let config = GLOBAL_CONFIG.get().unwrap();
+        if (*process).isolation.rootfs.is_null()
+            && Path::new(&config.component).is_absolute()
+        {
+            let _ = PREPARED.set(Prepared::new(task, config)?);
+        }
         Ok(())
     })
 }
@@ -119,7 +130,10 @@ unsafe extern "C" fn start(
 
     let result = handle_result(task, || {
         let config = GLOBAL_CONFIG.get().unwrap();
-        let state = GlobalState::new(&config)
+        if PREPARED.get().is_none() {
+            let _ = PREPARED.set(Prepared::new(task, config)?);
+        }
+        let state = GlobalState::new(config, PREPARED.get().unwrap())
             .context("failed to create initial state")?;
         let res = GLOBAL_STATE.set(state);
         assert!(res.is_ok());
@@ -159,22 +173,26 @@ unsafe fn handle_result(
     let rc = match func() {
         Ok(()) => bindings::NXT_OK as bindings::nxt_int_t,
         Err(e) => {
-            alert(task, &format!("{e:?}"));
+            log(task, bindings::NXT_LOG_ALERT, &format!("{e:?}"));
             bindings::NXT_ERROR as bindings::nxt_int_t
         }
     };
     return rc;
+}
 
-    unsafe fn alert(task: *mut bindings::nxt_task_t, msg: &str) {
-        let log = (*task).log;
-        let msg = CString::new(msg).unwrap();
-        ((*log).handler).unwrap()(
-            bindings::NXT_LOG_ALERT as bindings::nxt_uint_t,
-            log,
-            "%s\0".as_ptr().cast(),
-            msg.as_ptr(),
-        );
+/// Like the C `nxt_log()` macro.
+unsafe fn log(task: *mut bindings::nxt_task_t, level: u32, msg: &str) {
+    let log = (*task).log;
+    if (*log).level < level {
+        return;
     }
+    let msg = CString::new(msg).unwrap();
+    ((*log).handler).unwrap()(
+        level as bindings::nxt_uint_t,
+        log,
+        "%s\0".as_ptr().cast(),
+        msg.as_ptr(),
+    );
 }
 
 unsafe extern "C" fn request_handler(
@@ -232,8 +250,19 @@ impl Epoch {
     }
 }
 
-impl GlobalState {
-    fn new(global_config: &'static GlobalConfig) -> Result<GlobalState> {
+/// The compiled component.  Built one time, in the prototype if possible;
+/// workers get it by fork().  It must not own threads: they do not survive
+/// fork().
+struct Prepared {
+    engine: Engine,
+    component: ProxyPre<StoreState>,
+}
+
+impl Prepared {
+    unsafe fn new(
+        task: *mut bindings::nxt_task_t,
+        global_config: &GlobalConfig,
+    ) -> Result<Prepared> {
         // Configure Wasmtime, e.g. the component model is enabled here.
         // (Async support is unconditional as of wasmtime 47.) Other
         // configuration can include:
@@ -245,6 +274,8 @@ impl GlobalState {
         // * Memory limits/etc.
         let mut config = Config::new();
         config.wasm_component_model(true);
+        // Mach ports do not work in a fork() child (macOS only).
+        config.macos_use_mach_ports(false);
 
         // A guest yields only at an async wasi import, so one that computes
         // without calling any stays inside a single `call_handle()` poll for
@@ -259,21 +290,11 @@ impl GlobalState {
         // Off unless asked for: it changes the code generated for every
         // guest, and a component that legitimately computes for a long time
         // must keep working.
-        let bounded = global_config.execution_timeout != 0;
-
-        if bounded {
+        if global_config.execution_timeout != 0 {
             config.epoch_interruption(true);
         }
 
         let engine = Engine::new(&config)?;
-
-        // One `bounded` for both: with epoch interruption on, a store that
-        // is never armed traps at once, so the engine setting and the
-        // `Epoch` that arms every store cannot be allowed to disagree.
-        let epoch = bounded.then(|| Epoch {
-            ticker: EpochTicker::start(engine.clone()),
-            deadline: epoch_deadline_ticks(global_config.execution_timeout),
-        });
 
         // Compile the binary component on disk in Wasmtime. This is then
         // pre-instantiated with host APIs defined by WASI. The result of
@@ -285,18 +306,52 @@ impl GlobalState {
         // `anyhow::Error`, so `anyhow::Context` does not apply here. Use
         // `wasmtime::Error`'s inherent `context()` and let `?` convert the
         // result into the `anyhow::Error` these functions return.
+        let t = Instant::now();
         let component = Component::from_file(&engine, &global_config.component)
             .map_err(|e| e.context("failed to compile component"))?;
+        log(
+            task,
+            bindings::NXT_LOG_INFO,
+            &format!(
+                "wasm component compiled in {} ms",
+                t.elapsed().as_millis()
+            ),
+        );
         let mut linker = Linker::<StoreState>::new(&engine);
         add_to_linker_async(&mut linker)
             .map_err(|e| e.context("failed to add wasi to linker"))?;
         wasmtime_wasi_http::p2::add_only_http_to_linker_sync(&mut linker)
             .map_err(|e| e.context("failed to add wasi:http to linker"))?;
-        let component = linker.instantiate_pre(&component).map_err(|e| {
+        let pre = linker.instantiate_pre(&component).map_err(|e| {
             e.context("failed to pre-instantiate the provided component")
         })?;
-        let proxy = ProxyPre::new(component)
+        let proxy = ProxyPre::new(pre)
             .map_err(|e| e.context("failed to conform to proxy"))?;
+
+        // Make the memory image now, so that workers share it.  Optional.
+        let _ = component.initialize_copy_on_write_image();
+
+        Ok(Prepared {
+            engine,
+            component: proxy,
+        })
+    }
+}
+
+impl GlobalState {
+    fn new(
+        global_config: &'static GlobalConfig,
+        prepared: &Prepared,
+    ) -> Result<GlobalState> {
+        let engine = prepared.engine.clone();
+
+        // Must match `epoch_interruption()` in `Prepared::new()`: with it on,
+        // a store that is never armed traps at once.
+        let bounded = global_config.execution_timeout != 0;
+        let epoch = bounded.then(|| Epoch {
+            ticker: EpochTicker::start(engine.clone()),
+            deadline: epoch_deadline_ticks(global_config.execution_timeout),
+        });
 
         // Spin up the Tokio async runtime in a separate thread with a
         // communication channel into it. This thread will send requests to
@@ -306,7 +361,7 @@ impl GlobalState {
 
         Ok(GlobalState {
             engine,
-            component: proxy,
+            component: prepared.component.clone(),
             sender,
             global_config,
             epoch,

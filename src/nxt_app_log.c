@@ -42,20 +42,8 @@ nxt_log_time_handler(nxt_uint_t level, nxt_log_t *log, const char *fmt, ...)
     }
 
     va_start(args, fmt);
-    p = nxt_vsprintf(p, end, fmt, args);
+    nxt_log_vwrite(level, log, msg, p, end, fmt, args);
     va_end(args);
-
-    if (level != NXT_LOG_DEBUG && log->ctx_handler != NULL) {
-        p = log->ctx_handler(log->ctx, p, end);
-    }
-
-    if (p > end - nxt_length("\n")) {
-        p = end - nxt_length("\n");
-    }
-
-    *p++ = '\n';
-
-    (void) nxt_write_console(nxt_stderr, msg, p - msg);
 }
 
 

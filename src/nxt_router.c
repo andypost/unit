@@ -1712,7 +1712,7 @@ nxt_router_new_port_handler(nxt_task_t *task, nxt_port_recv_msg_t *msg)
      *
      * Already registered: a worker that sent PROCESS_READY a second time.
      * Its start stream was retired by the first announcement
-     * (nxt_port_process_ready_handler(), src/nxt_port.c), so the repeat
+     * (nxt_port_process_ready_handler(), src/nxt_process.c), so the repeat
      * carries none.  The port is live and its queue, if it brought one, was
      * mapped above -- leave it alone.  Falling through would re-add it to
      * the application hash: nxt_port_hash_add() declines the duplicate key,
@@ -10044,6 +10044,7 @@ nxt_router_prepare_msg(nxt_task_t *task, nxt_http_request_t *r,
     size_t              fields_count, req_size, size, free_size;
     size_t              copy_size;
     uint32_t            target_path_len;
+    uint64_t            seen_mask, dup_mask, bit;
     nxt_off_t           content_length;
     nxt_bool_t          path_is_target;
     const char          *sep;
@@ -10108,6 +10109,8 @@ nxt_router_prepare_msg(nxt_task_t *task, nxt_http_request_t *r,
 
     content_length = r->content_length_n < 0 ? 0 : r->content_length_n;
     fields_count = 0;
+    seen_mask = 0;
+    dup_mask = 0;
 
     nxt_http_fields_each(field, r->inline_fields, r->num_inline_fields,
                          r->fields)
@@ -10118,6 +10121,12 @@ nxt_router_prepare_msg(nxt_task_t *task, nxt_http_request_t *r,
 
         /* No line is joined yet.  The copy loop marks the joined lines. */
         field->merged = 0;
+
+        bit = (uint64_t) 1 << (((field->hash >> 6) ^ field->hash) & 63);
+        if (seen_mask & bit) {
+            dup_mask |= bit;
+        }
+        seen_mask |= bit;
 
         fields_count++;
 
@@ -10269,6 +10278,8 @@ nxt_router_prepare_msg(nxt_task_t *task, nxt_http_request_t *r,
                   (int) field->name_length, field->name,
                   (int) field->value_length, field->value);
 
+        bit = (uint64_t) 1 << (((field->hash >> 6) ^ field->hash) & 63);
+
         if (prefix->length != 0) {
             nxt_unit_sptr_set(&dst_field->name, p);
             p = nxt_cpymem(p, prefix->start, prefix->length);
@@ -10300,7 +10311,9 @@ nxt_router_prepare_msg(nxt_task_t *task, nxt_http_request_t *r,
         nxt_unit_sptr_set(&dst_field->value, p);
         p = nxt_cpymem(p, field->value, field->value_length);
 
-        if (prefix->length != 0) {
+        bit = (uint64_t) 1 << (((field->hash >> 6) ^ field->hash) & 63);
+
+        if (prefix->length != 0 && (dup_mask & bit) != 0) {
             sep = NULL;
             dup_iter = iter;
 
@@ -10599,8 +10612,19 @@ nxt_router_app_timeout(nxt_task_t *task, void *obj, void *data)
 static void
 nxt_router_http_request_release_post(nxt_task_t *task, nxt_http_request_t *r)
 {
-    r->timer.handler = nxt_router_http_request_release;
-    nxt_timer_add(task->thread->engine, &r->timer, 0);
+    nxt_event_engine_t  *engine;
+
+    engine = task->thread->engine;
+
+    if (nxt_timer_delete(engine, &r->timer)) {
+        r->timer.handler = nxt_router_http_request_release;
+        nxt_timer_add(engine, &r->timer, 0);
+
+    } else {
+        nxt_work_queue_add(&engine->fast_work_queue,
+                           nxt_router_http_request_release,
+                           task, &r->timer, NULL);
+    }
 }
 
 

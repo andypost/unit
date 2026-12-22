@@ -62,8 +62,26 @@ nxt_log_handler(nxt_uint_t level, nxt_log_t *log, const char *fmt, ...)
                     &nxt_log_levels[level], log->ident);
 
     va_start(args, fmt);
-    p = nxt_vsprintf(p, end, fmt, args);
+    nxt_log_vwrite(level, log, msg, p, end, fmt, args);
     va_end(args);
+
+#if 0
+    if (level == NXT_LOG_ALERT) {
+        /*
+         * Syslog LOG_ALERT level is enough, because
+         * LOG_EMERG level broadcast a message to all users.
+         */
+        nxt_write_syslog(LOG_ALERT, syslogmsg);
+    }
+#endif
+}
+
+
+void
+nxt_log_vwrite(nxt_uint_t level, nxt_log_t *log, u_char *msg, u_char *p,
+    u_char *end, const char *fmt, va_list args)
+{
+    p = nxt_vsprintf(p, end, fmt, args);
 
     if (level != NXT_LOG_DEBUG && log->ctx_handler != NULL) {
         p = log->ctx_handler(log->ctx, p, end);

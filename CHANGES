@@ -561,7 +561,8 @@ Changes with FreeUnit 1.37.4                                     29 Dec 2026
 
     *) Change: as with each release, Go and Node.js applications, and other
        applications built with libunit, must be built again with version
-       1.37.4. unitd refuses an application with another version of libunit.
+       1.37.4. An application built with another version of libunit cannot
+       serve requests through Unit.
 
     *) Change: announced for 1.38. The "java-26" Docker images will no
        longer be built: Java 26 is past its upstream end of life. Use

@@ -1035,8 +1035,8 @@ throw ServletException.
 <change type="change">
 <para>
 as with each release, Go and Node.js applications, and other applications built
-with libunit, must be built again with version 1.37.4.  unitd refuses an
-application with another version of libunit.
+with libunit, must be built again with version 1.37.4.  An application built
+with another version of libunit cannot serve requests through Unit.
 </para>
 </change>
 
